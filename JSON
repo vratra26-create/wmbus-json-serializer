@@ -1,0 +1,73 @@
+#include "serializer.h"
+#include <stdio.h>
+
+SerializeStatus serialize_to_json(
+    const GatewayData *input,
+    char *output,
+    size_t output_size,
+    size_t *written_size
+) {
+    if (!input || !output || output_size == 0) {
+        return SERIALIZE_INVALID_INPUT;
+    }
+
+    int offset = 0;
+
+    #define WRITE(fmt, ...) \
+        do { \
+            int n = snprintf(output + offset, output_size - offset, fmt, __VA_ARGS__); \
+            if (n < 0 || offset + n >= output_size) \
+                return SERIALIZE_BUFFER_TOO_SMALL; \
+            offset += n; \
+        } while (0)
+
+    WRITE("[{\"gatewayId\":\"%s\",\"date\":\"%s\",\"deviceType\":\"%s\","
+          "\"interval_minutes\":%d,\"total_readings\":%d,\"values\":{"
+          "\"device_count\":%d,\"readings\":[",
+          input->gatewayId,
+          input->date,
+          input->deviceType,
+          input->interval_minutes,
+          input->total_readings,
+          input->device_count);
+
+    for (int i = 0; i < input->device_count; i++) {
+        DeviceReading *d = &input->devices[i];
+
+        WRITE("{\"media\":\"%s\",\"meter\":\"%s\",\"deviceId\":\"%s\","
+              "\"unit\":\"%s\",\"data\":[",
+              d->media,
+              d->meter,
+              d->deviceId,
+              d->unit);
+
+        for (int j = 0; j < d->data_count; j++) {
+            DataPoint *p = &d->data[j];
+
+            WRITE("{\"timestamp\":\"%s\",\"meter_datetime\":\"%s\","
+                  "\"total_m3\":%.3f,\"status\":\"%s\"}",
+                  p->timestamp,
+                  p->meter_datetime,
+                  p->total_m3,
+                  p->status);
+
+            if (j < d->data_count - 1) {
+                WRITE(",");
+            }
+        }
+
+        WRITE("]}");
+
+        if (i < input->device_count - 1) {
+            WRITE(",");
+        }
+    }
+
+    WRITE("]}}]");
+
+    if (written_size) {
+        *written_size = offset;
+    }
+
+    return SERIALIZE_OK;
+}
